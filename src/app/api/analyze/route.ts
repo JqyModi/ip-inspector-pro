@@ -3,9 +3,18 @@ import { NextResponse } from 'next/server';
 export async function GET(request: Request) {
     // 获取客户端 IP
     const forwarded = request.headers.get('x-forwarded-for');
-    const remoteAddr = request.headers.get('x-real-ip') || forwarded?.split(',')[0] || '8.8.8.8'; // 默认回退到 8.8.8.8 仅用于测试
+    let ip = request.headers.get('x-real-ip') || forwarded?.split(',')[0] || '';
 
-    const ip = remoteAddr;
+    // 针对本地开发环境的优化：如果检测到是回环地址，则尝试抓取公网地址以便展示真实数据
+    if (!ip || ip === '::1' || ip === '127.0.0.1' || ip.startsWith('192.168.')) {
+        try {
+            const publicIpRes = await fetch('https://api.ipify.org?format=json');
+            const publicIpData = await publicIpRes.json();
+            ip = publicIpData.ip;
+        } catch {
+            ip = '8.8.8.8'; // 最终兜底
+        }
+    }
 
     try {
         // 并行请求多个情报源
