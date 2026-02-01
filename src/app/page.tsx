@@ -147,6 +147,18 @@ export default function Home() {
                     </div>
 
                     <div className="flex flex-wrap justify-center gap-3">
+                      {ipData._cached && (
+                        <span className="badge bg-green-500/10 text-green-400 border-green-500/20 px-3 py-1 flex items-center gap-1.5" title="Data served from local cache (10m TTL)">
+                          <Zap size={10} className="fill-current" />
+                          <span className="text-[9px] font-bold uppercase tracking-wider">Cache Hit</span>
+                        </span>
+                      )}
+                      {ipData.details?.partial && (
+                        <span className="badge bg-orange-500/10 text-orange-400 border-orange-500/20 px-3 py-1 flex items-center gap-1.5" title="Some data sources timed out or failed">
+                          <AlertTriangle size={10} />
+                          <span className="text-[9px] font-bold uppercase tracking-wider">Partial Data</span>
+                        </span>
+                      )}
                       {ipData.tags.map((tag: string) => (
                         <span key={tag} className="badge bg-white/5 text-blue-100/70 border-white/10 hover:bg-white/10 transition-all hover:scale-105 cursor-default">
                           {tag}
