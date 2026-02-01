@@ -1,36 +1,40 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# IP Inspect - 专业级 IP 纯净度检测工具 (Ping0 Clone)
 
-## Getting Started
+本项目是一个受 Ping0.cc 启发的开源 IP 智能分析工具，旨在提供更简洁、无广告、更专业的用户体验。
 
-First, run the development server:
+## API 密钥配置指南
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+为了运行此项目，您需要从以下平台获取免费的 API 密钥，并将它们填入 `.env.local` 文件中。
+
+| 平台 | 获取地址 | 用途 | 免费额度 |
+| :--- | :--- | :--- | :--- |
+| **IPInfo.io** | [点击前往](https://ipinfo.io/signup) | 地理位置、ISP 识别、IDC 识别 | 50,000 次/月 |
+| **IPQualityScore** | [点击前往](https://www.ipqualityscore.com/create-account) | 核心：住宅 IP 检测、欺诈分计算 | 1,000 次/月 |
+| **AbuseIPDB** | [点击前往](https://www.abuseipdb.com/register) | 历史滥用/攻击记录检测 | 1,000 次/天 |
+| **Scamalytics** | [点击前往](https://scamalytics.com/ip/api/pricing/free) | 风险等级评分 | 5,000 次/月 |
+
+### 配置步骤
+
+1. 将项目根目录下的 `.env.example` 重命名为 `.env.local`。
+2. 填入以下 Key：
+
+```env
+IPINFO_TOKEN=YOUR_KEY_HERE
+IPQS_API_KEY=YOUR_KEY_HERE
+ABUSEIPDB_API_KEY=YOUR_KEY_HERE
+SCAMALYTICS_API_KEY=YOUR_KEY_HERE
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## 功能规划
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- [ ] **多维评分系统**：聚合多个 API 计算出的“纯净度得分”。
+- [ ] **全景视图**：地理位置、ISP、ASN、黑名单状态、Proxy 检测。
+- [ ] **极简 UI**：采用现代视觉驱动，无干扰使用。
+- [ ] **智能建议**：基于 IP 类型给出的使用建议（如：适合注册 TikTok、适合跨境电商等）。
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## 启动开发
 
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+npm install
+npm run dev
+```
