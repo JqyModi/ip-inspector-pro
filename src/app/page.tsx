@@ -1,14 +1,43 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Shield, Globe, HardDrive, AlertTriangle, CheckCircle, Activity, MapPin, Zap, Search, RotateCcw } from 'lucide-react';
+import { Shield, Globe, HardDrive, AlertTriangle, CheckCircle, Activity, MapPin, Zap, Search, RotateCcw, Share2, Download, ExternalLink } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { toPng } from 'html-to-image';
+import Link from 'next/link';
 
 export default function Home() {
   const [loading, setLoading] = useState(true);
   const [ipData, setIpData] = useState<any>(null);
   const [searchVal, setSearchVal] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [exporting, setExporting] = useState(false);
+
+  const exportReport = async () => {
+    const node = document.getElementById('analysis-card');
+    if (!node) return;
+
+    setExporting(true);
+    try {
+      // 优化图片生成质量
+      const dataUrl = await toPng(node, {
+        cacheBust: true,
+        backgroundColor: '#020617',
+        pixelRatio: 2,
+        style: {
+          borderRadius: '0px' // 导出时背景拉满
+        }
+      });
+      const link = document.createElement('a');
+      link.download = `IP-Inspector-${ipData.ip}.png`;
+      link.href = dataUrl;
+      link.click();
+    } catch (err) {
+      console.error('Export failed:', err);
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const analyzeIp = async (target?: string) => {
     setLoading(true);
@@ -132,39 +161,54 @@ export default function Home() {
                 className="space-y-8"
               >
                 {/* Result Card */}
-                <div className="glass-card p-10 md:p-16 relative overflow-hidden group">
+                <div id="analysis-card" className="glass-card p-10 md:p-16 relative overflow-hidden group">
                   <div className="absolute top-0 right-0 w-96 h-96 bg-blue-500/10 rounded-full blur-[100px] -mr-48 -mt-48 transition-all group-hover:bg-blue-500/15"></div>
 
-                  <div className="flex flex-col items-center text-center gap-8 relative z-10">
-                    <div className="space-y-4">
-                      <div className="flex items-center justify-center gap-2 text-gray-400">
-                        <Globe size={14} className="animate-pulse" />
-                        <span className="text-[10px] font-bold uppercase tracking-[0.3em]">{ipData.ip === '::1' || ipData.ip === '127.0.0.1' ? 'Local Development IP' : 'Currently Scanned IP'}</span>
+                  <div className="flex flex-col md:flex-row justify-between items-start gap-8 relative z-10">
+                    <div className="flex flex-col items-center md:items-start text-center md:text-left gap-6">
+                      <div className="space-y-4">
+                        <div className="flex items-center justify-center md:justify-start gap-2 text-gray-400">
+                          <Globe size={14} className="animate-pulse" />
+                          <span className="text-[10px] font-bold uppercase tracking-[0.3em]">{ipData.ip === '::1' || ipData.ip === '127.0.0.1' ? 'Local Development IP' : 'Currently Scanned IP'}</span>
+                        </div>
+                        <h2 className="text-5xl md:text-7xl font-mono font-bold tracking-tighter text-white drop-shadow-2xl break-all">
+                          {ipData.ip}
+                        </h2>
                       </div>
-                      <h2 className="text-5xl md:text-7xl font-mono font-bold tracking-tighter text-white drop-shadow-2xl break-all">
-                        {ipData.ip}
-                      </h2>
+
+                      <div className="flex flex-wrap justify-center md:justify-start gap-3">
+                        {ipData._cached && (
+                          <span className="badge bg-green-500/10 text-green-400 border-green-500/20 px-3 py-1 flex items-center gap-1.5" title="Data served from local cache (10m TTL)">
+                            <Zap size={10} className="fill-current" />
+                            <span className="text-[9px] font-bold uppercase tracking-wider">Cache Hit</span>
+                          </span>
+                        )}
+                        {ipData.details?.partial && (
+                          <span className="badge bg-orange-500/10 text-orange-400 border-orange-500/20 px-3 py-1 flex items-center gap-1.5" title="Some data sources timed out or failed">
+                            <AlertTriangle size={10} />
+                            <span className="text-[9px] font-bold uppercase tracking-wider">Partial Data</span>
+                          </span>
+                        )}
+                        {ipData.tags.map((tag: string) => (
+                          <span key={tag} className="badge bg-white/5 text-blue-100/70 border-white/10 hover:bg-white/10 transition-all hover:scale-105 cursor-default">
+                            {tag}
+                          </span>
+                        ))}
+                      </div>
                     </div>
 
-                    <div className="flex flex-wrap justify-center gap-3">
-                      {ipData._cached && (
-                        <span className="badge bg-green-500/10 text-green-400 border-green-500/20 px-3 py-1 flex items-center gap-1.5" title="Data served from local cache (10m TTL)">
-                          <Zap size={10} className="fill-current" />
-                          <span className="text-[9px] font-bold uppercase tracking-wider">Cache Hit</span>
-                        </span>
+                    <button
+                      onClick={exportReport}
+                      disabled={exporting}
+                      className="hidden md:flex items-center gap-3 px-6 py-3 rounded-2xl bg-white/5 border border-white/10 text-white/70 hover:text-white hover:bg-white/10 hover:border-white/20 transition-all group/btn"
+                    >
+                      {exporting ? (
+                        <RotateCcw size={18} className="animate-spin" />
+                      ) : (
+                        <Download size={18} className="group-hover/btn:translate-y-0.5 transition-transform" />
                       )}
-                      {ipData.details?.partial && (
-                        <span className="badge bg-orange-500/10 text-orange-400 border-orange-500/20 px-3 py-1 flex items-center gap-1.5" title="Some data sources timed out or failed">
-                          <AlertTriangle size={10} />
-                          <span className="text-[9px] font-bold uppercase tracking-wider">Partial Data</span>
-                        </span>
-                      )}
-                      {ipData.tags.map((tag: string) => (
-                        <span key={tag} className="badge bg-white/5 text-blue-100/70 border-white/10 hover:bg-white/10 transition-all hover:scale-105 cursor-default">
-                          {tag}
-                        </span>
-                      ))}
-                    </div>
+                      <span className="text-xs font-bold uppercase tracking-widest">Generate Report</span>
+                    </button>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-8 md:gap-16 mt-20 pt-16 border-t border-white/5 relative z-10">
@@ -300,9 +344,17 @@ export default function Home() {
       </div>
 
       {/* Footer */}
-      <footer className="mt-24 pt-8 border-t border-white/5 text-center text-gray-600 text-sm">
-        <p>&copy; 2024 IP Inspector. Built for privacy and transparency.</p>
-        <p className="mt-2 font-mono text-xs">Based on Distributed Intelligence Network</p>
+      <footer className="mt-24 pb-12 pt-8 border-t border-white/5 text-center space-y-4">
+        <div className="flex justify-center gap-8 mb-4">
+          <Link href="/privacy" className="text-gray-500 hover:text-blue-400 text-xs transition-colors font-medium">Privacy Policy</Link>
+          <a href="#" className="text-gray-500 hover:text-blue-400 text-xs transition-colors font-medium">Terms of Use</a>
+          <a href="mailto:support@ip-inspector.cc" className="text-gray-500 hover:text-blue-400 text-xs transition-colors font-medium">Contact Support</a>
+        </div>
+        <div className="max-w-xl mx-auto text-[10px] text-gray-600 leading-relaxed px-4">
+          Data Intelligence aggregated from <span className="text-gray-500">IPInfo</span>, <span className="text-gray-500">IPQS</span>, <span className="text-gray-500">AbuseIPDB</span> & <span className="text-gray-500">Scamalytics</span>.
+          Results are updated every 10 minutes. &copy; 2026 IP Inspector Platform.
+        </div>
+        <p className="font-mono text-[9px] text-blue-500/30 uppercase tracking-[0.2em] font-bold">Distributed Intelligence Network</p>
       </footer>
     </main>
   );

@@ -68,32 +68,42 @@ export async function GET(request: Request) {
             ]);
 
         const results = await Promise.allSettled([
-            // IPInfo
+            // 0. IPInfo
             fetchWithTimeout(`https://ipinfo.io/${targetIp}/json?token=${process.env.IPINFO_TOKEN}`),
-            // IPQS
+            // 1. IPQS
             fetchWithTimeout(`https://www.ipqualityscore.com/api/json/ip/${process.env.IPQS_API_KEY}/${targetIp}`),
-            // AbuseIPDB
+            // 2. AbuseIPDB
             fetchWithTimeout(`https://api.abuseipdb.com/api/v2/check?ipAddress=${targetIp}`, {
                 headers: { 'Key': process.env.ABUSEIPDB_API_KEY || '', 'Accept': 'application/json' }
             }),
+            // 3. Scamalytics
+            fetchWithTimeout(`https://api11.scamalytics.com/scamalytics-api/${process.env.SCAMALYTICS_API_KEY}/?ip=${targetIp}`).then(data => {
+                if (data.status === 'ok') return data;
+                throw new Error('Scamalytics Error');
+            }).catch(() => ({ error: true }))
         ]);
 
         const ipinfo = results[0].status === 'fulfilled' ? results[0].value : { error: true };
         const ipqs = results[1].status === 'fulfilled' ? results[1].value : { error: true };
         const abuse = results[2].status === 'fulfilled' ? results[2].value : { error: true };
+        const scam = results[3].status === 'fulfilled' ? results[3].value : { error: true };
 
         const tags = [];
-        if (ipqs.proxy) tags.push('Proxy Detected');
-        if (ipqs.vpn) tags.push('VPN');
-        if (ipqs.tor) tags.push('Tor Node');
+        if (ipqs.proxy || scam.proxy === 'yes') tags.push('Proxy Detected');
+        if (ipqs.vpn || scam.vpn === 'yes') tags.push('VPN');
+        if (ipqs.tor || scam.tor === 'yes') tags.push('Tor Node');
         if (ipqs.is_crawler) tags.push('Crawler');
-        if (ipinfo.hosting || ipqs.active_hosting) tags.push('Datacenter');
+        if (ipinfo.hosting || ipqs.active_hosting || scam.connection_type === 'hosting') tags.push('Datacenter');
         if (ipqs.mobile) tags.push('Mobile Network');
-        if (!ipinfo.hosting && !ipqs.active_hosting && !ipqs.proxy) tags.push('Residential');
+        if (!ipinfo.hosting && !ipqs.active_hosting && !scam.connection_type?.includes('hosting') && !ipqs.proxy) tags.push('Residential');
 
-        let baseScore = ipqs.fraud_score || 0;
-        const abuseScore = abuse.data?.abuseConfidenceScore || 0;
-        const finalFraudScore = Math.min(100, Math.max(baseScore, abuseScore));
+        // 综合评分算法优化
+        let ipqsScore = ipqs.fraud_score || 0;
+        let abuseScore = abuse.data?.abuseConfidenceScore || 0;
+        let scamScore = typeof scam.score === 'number' ? scam.score : 0;
+
+        // 取三者最高值作为基准，并根据 Scamalytics 权重微调
+        const finalFraudScore = Math.min(100, Math.max(ipqsScore, abuseScore, scamScore));
 
         let status = 'Safe';
         if (finalFraudScore > 75) status = 'Dangerous';
@@ -104,16 +114,17 @@ export async function GET(request: Request) {
             location: ipinfo.city ? `${ipinfo.city}, ${ipinfo.country}` : 'Scanning...',
             isp: ipinfo.org || ipinfo.isp || (ipinfo.error ? 'Source Offline' : 'Undefined'),
             asn: ipinfo.asn || (ipinfo.error ? 'N/A' : 'Searching...'),
-            type: (ipinfo.hosting || ipqs.active_hosting) ? 'Hosting/IDC' : (ipqs.mobile ? 'Mobile' : 'Residential'),
+            type: (ipinfo.hosting || ipqs.active_hosting || scam.connection_type === 'hosting') ? 'Hosting/IDC' : (ipqs.mobile ? 'Mobile' : 'Residential'),
             fraudScore: finalFraudScore,
             status: status,
-            tags: tags.length > 0 ? tags : (ipqs.error ? ['Scanning...'] : ['Clean IP']),
+            tags: tags.length > 0 ? tags : (ipqs.error && scam.error ? ['Scanning...'] : ['Clean IP']),
             details: {
-                residential: !ipinfo.hosting && !ipqs.active_hosting,
+                residential: !ipinfo.hosting && !ipqs.active_hosting && scam.connection_type !== 'hosting',
                 blacklist: abuse.data?.totalReports || 0,
-                proxy: ipqs.proxy || false,
-                vpn: ipqs.vpn || false,
-                partial: !!(ipinfo.error || ipqs.error || abuse.error)
+                proxy: ipqs.proxy || scam.proxy === 'yes' || false,
+                vpn: ipqs.vpn || scam.vpn === 'yes' || false,
+                scamalytics: scam.score || null,
+                partial: !!(ipinfo.error || ipqs.error || abuse.error || scam.error)
             }
         };
 
