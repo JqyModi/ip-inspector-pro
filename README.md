@@ -13,6 +13,24 @@
 | **AbuseIPDB** | [点击前往](https://www.abuseipdb.com/register) | 历史滥用/攻击记录检测 | 1,000 次/天 |
 | **Scamalytics** | [点击前往](https://scamalytics.com/ip/api/pricing/free) | 风险等级评分 | 5,000 次/月 |
 
+## 🚀 Quick Deployment
+
+Click the button below to deploy your own instance of IP Inspector to Vercel:
+
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FJqyModi%2Fip-inspector-pro&env=IPINFO_TOKEN,IPQS_API_KEY,ABUSEIPDB_API_KEY,SCAMALYTICS_API_KEY)
+
+### Deployment Steps
+1. Fork this repository or click the button above.
+2. During the Vercel setup, add the environment variables listed in the configuration section.
+3. Deploy! Your site will be live on a secure HTTPS domain instantly.
+
+## 🛠 Features
+- **Multi-Source Intelligence**: Aggregates data from IPInfo, IPQS, AbuseIPDB, and Scamalytics.
+- **Real-time Risk Scoring**: High-precision fraud detection (0-100).
+- **Premium Visualization**: Glassmorphism design with a high-performance "Quality Index" ring.
+- **Efficiency**: 10-minute TTL caching and built-in rate limiting.
+- **Export Report**: One-click PNG capture for easy sharing.
+
 ### 配置步骤
 
 1. 将项目根目录下的 `.env.example` 重命名为 `.env.local`。
