@@ -9,27 +9,22 @@ export default function Home() {
   const [ipData, setIpData] = useState<any>(null);
 
   useEffect(() => {
-    // 模拟加载过程，实际开发中这里将调用 /api/analyze
-    const timer = setTimeout(() => {
-      setIpData({
-        ip: '104.28.147.221',
-        location: 'California, US',
-        isp: 'Cloudflare, Inc.',
-        asn: 'AS13335',
-        type: 'Hosting',
-        fraudScore: 45,
-        status: 'Fair',
-        tags: ['Proxy Detected', 'Datacenter', 'Global Network'],
-        details: {
-          residential: false,
-          blacklist: 0,
-          proxy: true,
-          vpn: false
-        }
-      });
-      setLoading(false);
-    }, 2500);
-    return () => clearTimeout(timer);
+    async function analyzeIp() {
+      try {
+        const res = await fetch('/api/analyze');
+        const data = await res.json();
+
+        if (data.error) throw new Error(data.error);
+        setIpData(data);
+      } catch (err) {
+        console.error('Analysis failed:', err);
+        // Fallback or error state
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    analyzeIp();
   }, []);
 
   return (
