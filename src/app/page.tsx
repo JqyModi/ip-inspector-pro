@@ -1,36 +1,52 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Shield, Globe, HardDrive, AlertTriangle, CheckCircle, Activity, MapPin, Zap } from 'lucide-react';
+import { Shield, Globe, HardDrive, AlertTriangle, CheckCircle, Activity, MapPin, Zap, Search, RotateCcw } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 export default function Home() {
   const [loading, setLoading] = useState(true);
   const [ipData, setIpData] = useState<any>(null);
+  const [searchVal, setSearchVal] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
+
+  const analyzeIp = async (target?: string) => {
+    setLoading(true);
+    setErrorMsg('');
+    try {
+      const url = target ? `/api/analyze?ip=${target}` : '/api/analyze';
+      const res = await fetch(url);
+      const data = await res.json();
+
+      if (!res.ok) throw new Error(data.error || 'Request failed');
+      setIpData(data);
+    } catch (err: any) {
+      console.error('Analysis failed:', err);
+      setErrorMsg(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    async function analyzeIp() {
-      try {
-        const res = await fetch('/api/analyze');
-        const data = await res.json();
-
-        if (data.error) throw new Error(data.error);
-        setIpData(data);
-      } catch (err) {
-        console.error('Analysis failed:', err);
-        // Fallback or error state
-      } finally {
-        setLoading(false);
-      }
-    }
-
     analyzeIp();
   }, []);
+
+  const handleSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!searchVal.trim()) return;
+    analyzeIp(searchVal.trim());
+  };
+
+  const handleReset = () => {
+    setSearchVal('');
+    analyzeIp();
+  };
 
   return (
     <main className="max-w-7xl mx-auto px-6 py-16 md:py-24">
       {/* Header */}
-      <header className="text-center mb-20">
+      <header className="text-center mb-16">
         <motion.div
           initial={{ opacity: 0, y: -20 }}
           animate={{ opacity: 1, y: 0 }}
@@ -40,13 +56,49 @@ export default function Home() {
           <span className="text-[10px] sm:text-xs font-bold tracking-[0.2em] uppercase">Next-Gen IP Intelligence</span>
         </motion.div>
 
-        <h1 className="text-6xl md:text-8xl font-black mb-8 tracking-tighter leading-none">
+        <h1 className="text-6xl md:text-8xl font-black mb-12 tracking-tighter leading-none">
           IP <span className="gradient-text">Inspector</span>
         </h1>
 
-        <p className="text-gray-400 text-lg md:text-xl max-w-2xl mx-auto font-light leading-relaxed">
-          专业级 IP 纯净度评估系统。为您揭示 IP 背后隐藏的身份特征、风险系数与地理轨迹。
-        </p>
+        {/* Search Bar */}
+        <div className="max-w-xl mx-auto relative group">
+          <form onSubmit={handleSearch} className="relative z-10 flex gap-3">
+            <div className="relative flex-1">
+              <div className="absolute inset-y-0 left-5 flex items-center pointer-events-none text-gray-500">
+                <Search size={18} />
+              </div>
+              <input
+                type="text"
+                placeholder="Search any IPv4 or IPv6..."
+                value={searchVal}
+                onChange={(e) => setSearchVal(e.target.value)}
+                className="w-full h-14 pl-14 pr-4 bg-white/5 border border-white/10 rounded-2xl text-white outline-none focus:border-blue-500/50 focus:bg-white/[0.08] transition-all font-mono"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={loading}
+              className="px-8 h-14 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold rounded-2xl transition-all shadow-lg shadow-blue-500/20"
+            >
+              Analyze
+            </button>
+            <button
+              type="button"
+              onClick={handleReset}
+              className="w-14 h-14 flex items-center justify-center bg-white/5 border border-white/10 rounded-2xl text-gray-400 hover:text-white hover:bg-white/10 transition-all"
+              title="Reset to my IP"
+            >
+              <RotateCcw size={20} />
+            </button>
+          </form>
+          {errorMsg && (
+            <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="absolute -bottom-8 left-4 text-orange-500 text-xs font-medium">
+              Error: {errorMsg}
+            </motion.p>
+          )}
+          {/* Subtle Glow */}
+          <div className="absolute -inset-4 bg-blue-500/10 blur-3xl opacity-0 group-hover:opacity-100 transition-opacity rounded-3xl pointer-events-none"></div>
+        </div>
       </header>
 
       {/* Main Analysis Section */}
@@ -72,7 +124,7 @@ export default function Home() {
                   <p className="text-gray-500 text-sm">正在检索全球 100+ 数据源与分布式节点...</p>
                 </div>
               </motion.div>
-            ) : (
+            ) : ipData ? (
               <motion.div
                 key="result"
                 initial={{ opacity: 0, y: 20 }}
@@ -87,9 +139,9 @@ export default function Home() {
                     <div className="space-y-4">
                       <div className="flex items-center justify-center gap-2 text-gray-400">
                         <Globe size={14} className="animate-pulse" />
-                        <span className="text-[10px] font-bold uppercase tracking-[0.3em]">Current Scanned IP</span>
+                        <span className="text-[10px] font-bold uppercase tracking-[0.3em]">{ipData.ip === '::1' || ipData.ip === '127.0.0.1' ? 'Local Development IP' : 'Currently Scanned IP'}</span>
                       </div>
-                      <h2 className="text-5xl md:text-7xl font-mono font-bold tracking-tighter text-white drop-shadow-2xl">
+                      <h2 className="text-5xl md:text-7xl font-mono font-bold tracking-tighter text-white drop-shadow-2xl break-all">
                         {ipData.ip}
                       </h2>
                     </div>
@@ -156,7 +208,7 @@ export default function Home() {
                   </div>
                 </div>
               </motion.div>
-            )}
+            ) : null}
           </AnimatePresence>
         </div>
 
@@ -168,15 +220,13 @@ export default function Home() {
 
             <div className="relative flex items-center justify-center py-4">
               <svg className="w-56 h-56 -rotate-90 transform">
-                {/* Background Circle */}
                 <circle
                   cx="112" cy="112" r="92"
                   className="stroke-white/5 fill-none"
                   strokeWidth="10"
                 />
 
-                {/* Progress Circle */}
-                {!loading && (
+                {!loading && ipData && (
                   <motion.circle
                     cx="112" cy="112" r="92"
                     className="stroke-blue-500 fill-none"
@@ -193,13 +243,13 @@ export default function Home() {
 
               <div className="absolute inset-0 flex flex-col items-center justify-center">
                 <span className="text-6xl font-black tracking-tighter text-white">
-                  {loading ? '--' : 100 - ipData.fraudScore}
+                  {loading || !ipData ? '--' : 100 - ipData.fraudScore}
                 </span>
                 <span className="text-gray-500 text-[10px] font-black uppercase tracking-widest mt-2">Quality Index</span>
               </div>
             </div>
 
-            {!loading && (
+            {!loading && ipData && (
               <div className="mt-10 text-center">
                 <div className={`inline-flex items-center gap-2 px-5 py-2 rounded-full text-[10px] font-black uppercase tracking-widest border ${ipData.status === 'Safe'
                   ? 'bg-green-500/10 border-green-500/20 text-green-400'
@@ -233,13 +283,9 @@ export default function Home() {
                 </div>
               ))}
             </div>
-            <p className="mt-8 text-[10px] text-gray-600 leading-relaxed text-center font-medium uppercase tracking-wider">
-              Note: 评估结论基于实时网络指纹与历史信用库
-            </p>
           </div>
         </div>
       </div>
-
 
       {/* Footer */}
       <footer className="mt-24 pt-8 border-t border-white/5 text-center text-gray-600 text-sm">
