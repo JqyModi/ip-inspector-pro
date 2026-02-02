@@ -246,7 +246,9 @@ export default function Home() {
                       <h3 className="text-lg font-bold text-white/90">IP 类型深度识别</h3>
                       <p className="text-gray-400 mt-2 leading-relaxed">
                         检测结果为 <span className="text-blue-400 font-bold">{ipData.type}</span>。
-                        该 IP 分配自大型基础设施组网，非普通家用 DSL/Fiber。
+                        {ipData.details.residential
+                          ? '该 IP 属于标准住宅宽带，具有极高的访问权重与业务兼容性。'
+                          : '该 IP 识别为非家用网络，可能起源于数据中心、企业专线或云服务商。'}
                       </p>
                     </div>
                   </div>
@@ -257,8 +259,8 @@ export default function Home() {
                     <div>
                       <h3 className="text-lg font-bold">反欺诈防御分析</h3>
                       <p className="text-gray-400 mt-2 leading-relaxed">
-                        在主流 RBL/DNSBL 库中发现 <span className="text-orange-400 font-bold">{ipData.details.blacklist}</span> 项标记。
-                        风险主要集中在 <span className="text-white/70">Proxy</span> 识别。
+                        Scamalytics 评估风险值为 <span className="text-orange-400 font-bold">{ipData.details.scam_score}</span>。
+                        在主流滥用库中发现 <span className="text-white/70">{ipData.details.blacklist}</span> 项标记。
                       </p>
                     </div>
                   </div>
@@ -323,12 +325,12 @@ export default function Home() {
           <div className="glass-card p-10">
             <h3 className="text-xs font-bold text-gray-500 uppercase tracking-widest mb-8">Business Eligibility</h3>
             <div className="space-y-4">
-              {[
+              {(!loading && ipData?.recommendations ? ipData.recommendations : [
                 { name: '日常网页浏览 / Email', ok: true },
                 { name: 'OpenAI / Claude 访问', ok: true },
                 { name: 'TikTok / 社媒矩阵运营', ok: false },
                 { name: '亚马逊 / 电商平台管理', ok: false },
-              ].map((item) => (
+              ]).map((item: any) => (
                 <div key={item.name} className="flex items-center justify-between p-4 rounded-xl bg-white/[0.02] border border-white/5 hover:bg-white/[0.04] transition-colors">
                   <span className="text-sm font-medium text-gray-300">{item.name}</span>
                   {item.ok ? (

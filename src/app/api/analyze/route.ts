@@ -93,37 +93,74 @@ export async function GET(request: Request) {
         if (ipqs.vpn || scam.vpn === 'yes') tags.push('VPN');
         if (ipqs.tor || scam.tor === 'yes') tags.push('Tor Node');
         if (ipqs.is_crawler) tags.push('Crawler');
-        if (ipinfo.hosting || ipqs.active_hosting || scam.connection_type === 'hosting') tags.push('Datacenter');
-        if (ipqs.mobile) tags.push('Mobile Network');
-        if (!ipinfo.hosting && !ipqs.active_hosting && !scam.connection_type?.includes('hosting') && !ipqs.proxy) tags.push('Residential');
 
-        // 综合评分算法优化
+        // 增强型连接类型检测
+        const ispName = (scam.operator || ipinfo.org || ipinfo.isp || '').toLowerCase();
+        const hostingKeywords = ['hosting', 'datacenter', 'cloud', 'cloudflare', 'akamai', 'google llc', 'amazon', 'microsoft', 'cdn', 'vultr', 'digitalocean'];
+
+        let connectionType = scam.connection_type || 'unknown';
+        if (connectionType === 'unknown' || connectionType === 'residential') {
+            const isHostingKeyword = hostingKeywords.some(k => ispName.includes(k));
+            if (isHostingKeyword || ipinfo.hosting || ipqs.active_hosting) {
+                connectionType = 'hosting';
+            } else if (ipqs.mobile) {
+                connectionType = 'cellular';
+            } else {
+                connectionType = 'residential';
+            }
+        }
+
+        if (connectionType === 'hosting') tags.push('Datacenter');
+        if (connectionType === 'cellular') tags.push('Mobile Network');
+        if (connectionType === 'business') tags.push('Enterprise');
+        if (connectionType === 'university') tags.push('Education');
+        if (connectionType === 'residential' && !ipqs.proxy) tags.push('Residential');
+
+        // 综合评分算法优化：采用权重与阈值组合
         let ipqsScore = ipqs.fraud_score || 0;
         let abuseScore = abuse.data?.abuseConfidenceScore || 0;
         let scamScore = typeof scam.score === 'number' ? scam.score : 0;
 
-        // 取三者最高值作为基准，并根据 Scamalytics 权重微调
-        const finalFraudScore = Math.min(100, Math.max(ipqsScore, abuseScore, scamScore));
+        const finalFraudScore = Math.max(
+            scamScore,
+            ipqsScore * 0.8 + abuseScore * 0.2
+        );
 
         let status = 'Safe';
         if (finalFraudScore > 75) status = 'Dangerous';
-        else if (finalFraudScore > 40) status = 'Medium Risk';
+        else if (finalFraudScore > 35) status = 'Medium Risk';
+
+        // 动态业务建议引擎
+        const recommendations = [
+            { name: '日常网页浏览 / Email', ok: finalFraudScore < 85 },
+            { name: 'OpenAI / Claude 访问', ok: finalFraudScore < 60 && connectionType !== 'hosting' && !ipqs.vpn && !ipqs.proxy },
+            { name: 'TikTok / 社媒矩阵运营', ok: finalFraudScore < 20 && connectionType === 'residential' && !ipqs.proxy },
+            { name: '亚马逊 / 电商平台管理', ok: finalFraudScore < 15 && connectionType === 'residential' && !ipqs.proxy }
+        ];
+
+        // 提取 ASN (兼容 ipinfo 的 'AS1234 Google LLC' 格式)
+        const rawAsn = ipinfo.asn || ipinfo.org || '';
+        const asnMatch = rawAsn.match(/AS\d+/i);
+        const cleanAsn = asnMatch ? asnMatch[0].toUpperCase() : (rawAsn ? 'N/A' : 'Searching...');
 
         const response = {
             ip: targetIp,
             location: ipinfo.city ? `${ipinfo.city}, ${ipinfo.country}` : 'Scanning...',
-            isp: ipinfo.org || ipinfo.isp || (ipinfo.error ? 'Source Offline' : 'Undefined'),
-            asn: ipinfo.asn || (ipinfo.error ? 'N/A' : 'Searching...'),
-            type: (ipinfo.hosting || ipqs.active_hosting || scam.connection_type === 'hosting') ? 'Hosting/IDC' : (ipqs.mobile ? 'Mobile' : 'Residential'),
-            fraudScore: finalFraudScore,
+            isp: scam.operator || ipinfo.isp || ipinfo.org || (ipinfo.error ? 'Source Offline' : 'Undefined'),
+            asn: cleanAsn,
+            type: connectionType.charAt(0).toUpperCase() + connectionType.slice(1),
+            fraudScore: Math.round(finalFraudScore),
             status: status,
             tags: tags.length > 0 ? tags : (ipqs.error && scam.error ? ['Scanning...'] : ['Clean IP']),
+            recommendations,
             details: {
-                residential: !ipinfo.hosting && !ipqs.active_hosting && scam.connection_type !== 'hosting',
+                residential: connectionType === 'residential',
+                type_raw: connectionType,
                 blacklist: abuse.data?.totalReports || 0,
                 proxy: ipqs.proxy || scam.proxy === 'yes' || false,
                 vpn: ipqs.vpn || scam.vpn === 'yes' || false,
-                scamalytics: scam.score || null,
+                scam_score: scamScore,
+                ipqs_score: ipqsScore,
                 partial: !!(ipinfo.error || ipqs.error || abuse.error || scam.error)
             }
         };
