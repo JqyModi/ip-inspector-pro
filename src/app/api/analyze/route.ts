@@ -1,12 +1,19 @@
 import { NextResponse } from 'next/server';
 
-// 1. 简易内存限流器
-const rateLimitMap = new Map();
+// 1. 内存限流器与缓存 (使用 global 避免 HMR 导致失效)
+const globalStore = global as unknown as {
+    rateLimitMap: Map<string, any>;
+    cacheMap: Map<string, any>;
+};
+
+if (!globalStore.rateLimitMap) globalStore.rateLimitMap = new Map();
+if (!globalStore.cacheMap) globalStore.cacheMap = new Map();
+
+const rateLimitMap = globalStore.rateLimitMap;
+const cacheMap = globalStore.cacheMap;
+
 const LIMIT = 20;
 const WINDOW = 60 * 60 * 1000;
-
-// 2. 结果缓存器 (TTL: 10分钟)
-const cacheMap = new Map();
 const CACHE_TTL = 10 * 60 * 1000;
 
 function checkRateLimit(ip: string) {
@@ -95,18 +102,31 @@ export async function GET(request: Request) {
         if (ipqs.is_crawler) tags.push('Crawler');
 
         // 增强型连接类型检测
-        const ispName = (scam.operator || ipinfo.org || ipinfo.isp || '').toLowerCase();
-        const hostingKeywords = ['hosting', 'datacenter', 'cloud', 'cloudflare', 'akamai', 'google llc', 'amazon', 'microsoft', 'cdn', 'vultr', 'digitalocean'];
+        const ispName = (scam.operator || ipinfo.org || ipinfo.isp || abuse.data?.isp || '').toLowerCase();
+        const hostingKeywords = [
+            'hosting', 'datacenter', 'cloud', 'cloudflare', 'akamai', 'google llc', 'amazon', 'microsoft',
+            'cdn', 'vultr', 'digitalocean', 'ovh', 'leaseweb', 'linode', 'kagoya', 'conoha', 'sakura', 'iij',
+            'hetzner', 'choopa', 'zenlayer', 'ovh', 'psychz'
+        ];
 
         let connectionType = scam.connection_type || 'unknown';
-        if (connectionType === 'unknown' || connectionType === 'residential') {
+        // 优先参考 AbuseIPDB 的 usageType (非常准)
+        const abuseUsage = (abuse.data?.usageType || '').toLowerCase();
+        if (abuseUsage.includes('data center') || abuseUsage.includes('web hosting')) {
+            connectionType = 'hosting';
+        } else if (['data_center', 'content_delivery_network', 'proxy', 'vpn'].includes(connectionType)) {
+            connectionType = 'hosting';
+        }
+
+        // 二次深度检测
+        if (connectionType === 'unknown' || connectionType === 'residential' || connectionType === 'business') {
             const isHostingKeyword = hostingKeywords.some(k => ispName.includes(k));
             if (isHostingKeyword || ipinfo.hosting || ipqs.active_hosting) {
                 connectionType = 'hosting';
-            } else if (ipqs.mobile) {
+            } else if (ipqs.mobile || connectionType === 'mobile' || connectionType === 'cellular') {
                 connectionType = 'cellular';
-            } else {
-                connectionType = 'residential';
+            } else if (connectionType === 'business' || connectionType === 'enterprise') {
+                connectionType = 'business';
             }
         }
 
@@ -116,15 +136,30 @@ export async function GET(request: Request) {
         if (connectionType === 'university') tags.push('Education');
         if (connectionType === 'residential' && !ipqs.proxy) tags.push('Residential');
 
-        // 综合评分算法优化：采用权重与阈值组合
+        // 综合评分算法优化 (加权压制逻辑)
         let ipqsScore = ipqs.fraud_score || 0;
         let abuseScore = abuse.data?.abuseConfidenceScore || 0;
         let scamScore = typeof scam.score === 'number' ? scam.score : 0;
+        const totalReports = abuse.data?.totalReports || 0;
+
+        // 如果 AbuseIPDB 举报为 0 且 Scamalytics 分值低，显著降低 IPQS 的影响（防止误杀日本等地的固定IP）
+        let adjustedIpqs = ipqsScore;
+        if (totalReports === 0 && scamScore < 10 && ipqsScore > 50) {
+            adjustedIpqs = ipqsScore * 0.4;
+        }
 
         const finalFraudScore = Math.max(
             scamScore,
-            ipqsScore * 0.8 + abuseScore * 0.2
+            adjustedIpqs * 0.7 + abuseScore * 0.3
         );
+
+        // 风控等级描述
+        let riskLabel = '极度纯净';
+        if (finalFraudScore > 75) riskLabel = '高风险';
+        else if (finalFraudScore > 50) riskLabel = '一般风险';
+        else if (finalFraudScore > 40) riskLabel = '微风险';
+        else if (finalFraudScore > 25) riskLabel = '中等纯净';
+        else if (finalFraudScore > 15) riskLabel = '纯净';
 
         let status = 'Safe';
         if (finalFraudScore > 75) status = 'Dangerous';
@@ -138,37 +173,89 @@ export async function GET(request: Request) {
             { name: '亚马逊 / 电商平台管理', ok: finalFraudScore < 15 && connectionType === 'residential' && !ipqs.proxy }
         ];
 
-        // 提取 ASN (兼容 ipinfo 的 'AS1234 Google LLC' 格式)
+        // 提取 ASN
         const rawAsn = ipinfo.asn || ipinfo.org || '';
         const asnMatch = rawAsn.match(/AS\d+/i);
         const cleanAsn = asnMatch ? asnMatch[0].toUpperCase() : (rawAsn ? 'N/A' : 'Searching...');
+
+        // 判定 原生 IP (Native IP)
+        // 核心逻辑：注册地与定位地国家一致
+        const isNative = (ipinfo.country || '').toUpperCase() === (scam.country || '').toUpperCase() || !scam.proxy;
+
+        // 估算 共享人数 (Shared Users) - 中国大陆因 NAT 默认不显示
+        const isChina = (ipinfo.country === 'CN' || ipinfo.city === 'Mainland China');
+        let sharedUsers = isChina ? '不适用 (NAT 环境)' : '1 - 10 (极好)';
+
+        if (!isChina) {
+            const isAbnormal = ipqs.proxy || scam.proxy === 'yes' || ipqs.vpn === 'yes';
+            if (isAbnormal) {
+                // 如果是代理，深度估算。得分越高，共享人数估算越多。
+                if (finalFraudScore > 75) {
+                    sharedUsers = '1000+ (极高风险)';
+                } else if (finalFraudScore > 40) {
+                    sharedUsers = '100 - 1000 (高风险)';
+                } else {
+                    sharedUsers = '10 - 100 (风险)';
+                }
+            } else if (connectionType === 'hosting') {
+                sharedUsers = '100 - 500 (一般)';
+            } else if (connectionType === 'cellular') {
+                sharedUsers = '50 - 100 (正常)';
+            } else if (finalFraudScore > 40) {
+                sharedUsers = '10 - 50 (注意)';
+            }
+        }
+
+        // 风控值展示逻辑优化：设定 3% 的起步门槛（防止 0% 看起来像 Bug）
+        let roundedFraudScore = Math.round(finalFraudScore);
+        if (roundedFraudScore === 0) roundedFraudScore = 3;
+
+        // 精细化类型显示
+        let displayType = '未知网络';
+        if (connectionType === 'hosting') displayType = 'IDC机房IP';
+        else if (connectionType === 'cellular') displayType = '移动网络IP';
+        else if (connectionType === 'residential') displayType = '家庭宽带IP';
+        else if (connectionType === 'business') displayType = '商业/专线IP';
+
+        // 兜底逻辑：如果是未知网络，通过风控等级判定
+        if (displayType === '未知网络') {
+            displayType = roundedFraudScore < 15 ? '家庭宽带IP' : 'IDC机房IP';
+        }
+
+        // 如果检测到代理/VPN，在类型后面追加
+        if (ipqs.proxy || scam.proxy === 'yes' || ipqs.vpn === 'yes') {
+            displayType += ' / 代理IP';
+        }
 
         const response = {
             ip: targetIp,
             location: ipinfo.city ? `${ipinfo.city}, ${ipinfo.country}` : 'Scanning...',
             isp: scam.operator || ipinfo.isp || ipinfo.org || (ipinfo.error ? 'Source Offline' : 'Undefined'),
             asn: cleanAsn,
-            type: connectionType.charAt(0).toUpperCase() + connectionType.slice(1),
-            fraudScore: Math.round(finalFraudScore),
-            status: status,
+            type: displayType,
+            fraudScore: roundedFraudScore,
+            riskLabel,
+            status,
+            isNative: isNative,
+            sharedUsers: sharedUsers,
+            isChina: isChina,
             tags: tags.length > 0 ? tags : (ipqs.error && scam.error ? ['Scanning...'] : ['Clean IP']),
             recommendations,
             details: {
-                residential: connectionType === 'residential',
+                residential: connectionType === 'residential' || (displayType.includes('家庭宽带')),
                 type_raw: connectionType,
                 blacklist: abuse.data?.totalReports || 0,
                 proxy: ipqs.proxy || scam.proxy === 'yes' || false,
                 vpn: ipqs.vpn || scam.vpn === 'yes' || false,
+                is_native: isNative,
                 scam_score: scamScore,
                 ipqs_score: ipqsScore,
                 partial: !!(ipinfo.error || ipqs.error || abuse.error || scam.error)
             }
         };
 
-        // 存入缓存
-        if (!response.details.partial) {
-            cacheMap.set(targetIp, { data: response, timestamp: Date.now() });
-        }
+        // 存入缓存 (即使部分失败也缓存，防止刷新过快触发上游限流)
+        cacheMap.set(targetIp, { data: response, timestamp: Date.now() });
 
         return NextResponse.json(response);
 

@@ -236,6 +236,60 @@ export default function Home() {
                   </div>
                 </div>
 
+                {/* Core Intelligence Matrix - 新增高优指标展示 */}
+                <motion.div
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: 0.2 }}
+                  className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8"
+                >
+                  {/* 风控值 */}
+                  <div className="glass-card p-6 flex flex-col items-center justify-center text-center relative overflow-hidden group">
+                    <div className="absolute inset-0 bg-gradient-to-br from-white/[0.02] to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
+                    <span className="text-[10px] text-gray-500 uppercase tracking-widest mb-3 font-bold">风控值</span>
+                    <div className={`text-xl font-black px-4 py-2 rounded-xl ring-1 ring-inset ${ipData.fraudScore < 15 ? 'bg-emerald-500/20 text-emerald-400 ring-emerald-500/30' :
+                        ipData.fraudScore < 25 ? 'bg-green-500/10 text-green-400 ring-green-500/20' :
+                          ipData.fraudScore < 50 ? 'bg-orange-500/10 text-orange-400 ring-orange-500/20' :
+                            'bg-red-500/10 text-red-500 ring-red-500/20'
+                      }`}>
+                      {ipData.fraudScore}% {ipData.riskLabel}
+                    </div>
+                  </div>
+
+                  {/* IP 类型 */}
+                  <div className="glass-card p-6 flex flex-col items-center justify-center text-center relative overflow-hidden group">
+                    <div className="absolute inset-0 bg-gradient-to-br from-white/[0.02] to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
+                    <span className="text-[10px] text-gray-500 uppercase tracking-widest mb-3 font-bold">IP 类型</span>
+                    <div className={`text-xl font-black px-4 py-2 rounded-xl ring-1 ring-inset ${ipData.type.includes('家庭') ? 'bg-green-500/10 text-green-400 ring-green-500/20' : 'bg-red-500/10 text-red-500 ring-red-500/20'
+                      }`}>
+                      {ipData.type}
+                    </div>
+                  </div>
+
+                  {/* 原生 IP */}
+                  <div className="glass-card p-6 flex flex-col items-center justify-center text-center relative overflow-hidden group">
+                    <div className="absolute inset-0 bg-gradient-to-br from-white/[0.02] to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
+                    <span className="text-[10px] text-gray-500 uppercase tracking-widest mb-3 font-bold">原生 IP</span>
+                    <div className={`text-xl font-black px-4 py-2 rounded-xl ring-1 ring-inset ${ipData.isNative ? 'bg-green-500/10 text-green-400 ring-green-500/20' : 'bg-orange-500/10 text-orange-400 ring-orange-500/20'
+                      }`}>
+                      {ipData.isNative ? '原生 IP' : '广播 IP'}
+                    </div>
+                  </div>
+
+                  {/* 共享人数 */}
+                  <div className="glass-card p-6 flex flex-col items-center justify-center text-center relative overflow-hidden group">
+                    <div className="absolute inset-0 bg-gradient-to-br from-white/[0.02] to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
+                    <span className="text-[10px] text-gray-500 uppercase tracking-widest mb-3 font-bold">共享人数</span>
+                    <div className={`text-sm font-black px-4 py-2 rounded-xl ring-1 ring-inset ${ipData.isChina ? 'bg-white/5 text-gray-500 ring-white/10' :
+                        ipData.sharedUsers.includes('极好') ? 'bg-green-500/10 text-green-400 ring-green-500/20' :
+                          ipData.sharedUsers.includes('极高风险') ? 'bg-red-500/10 text-red-500 ring-red-500/20' :
+                            'bg-orange-500/10 text-orange-400 ring-orange-500/20'
+                      }`}>
+                      {ipData.sharedUsers}
+                    </div>
+                  </div>
+                </motion.div>
+
                 {/* Info Cards */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                   <div className="glass-card p-10 flex items-start gap-6 group">
